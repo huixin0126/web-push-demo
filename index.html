@@ -147,9 +147,10 @@
 
     function $(id) { return document.getElementById(id); }
 
-    // 显示时不写出这些字段，截图、录屏不用打码
+    // 显示时不写出这些字段，截图、录屏不用打码；太长的内容（应用内消息的 HTML）只显示开头
     function safe(key, value) {
-      return /passwd|_uid$/.test(key) ? undefined : value;
+      if (/passwd|_uid$/.test(key)) return undefined;
+      return typeof value === "string" && value.length > 200 ? value.slice(0, 200) + "…" : value;
     }
 
     function log(text, data) {
@@ -331,7 +332,9 @@
         var id = pick("msg_id") || m.tag;
         if (id && done[id]) return;
         if (id) done[id] = true;
-        if (kind === "自定义消息") runCustom(pick("content") || m.body || pick("message") || "");
+        // 自定义消息的内容在 message.msg_content（实测，EngageLab 通道）
+        var body = pick("message");
+        if (kind === "自定义消息") runCustom((body && body.msg_content) || pick("content") || m.body || "");
       });
     });
 
