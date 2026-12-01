@@ -53,7 +53,22 @@
       font: 700 15px "Microsoft YaHei", system-ui, sans-serif;
       color: #16130A; background: linear-gradient(#FFD23F, #FF9F1C);
     }
-    [hidden] { display: none; }
+    [hidden] { display: none !important; }
+    .bar { display: flex; gap: 8px; margin-bottom: 14px; }
+    .bar > div { flex: 1; text-align: center; padding: 8px 4px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); font-weight: 700; }
+    .flash { animation: flash 1s; }
+    @keyframes flash { 30% { border-color: var(--gold); transform: scale(1.08); } }
+    .event { padding: 10px 14px; border-radius: 18px; margin-bottom: 14px; font-weight: 900; color: #16130A; background: linear-gradient(90deg, #FFD23F, #FF9F1C); }
+    .jackpot { font-size: 12px; letter-spacing: 4px; color: var(--soft); margin-top: 10px; }
+    #jackpot { font-size: 28px; font-weight: 900; }
+    .page { border-color: var(--gold); }
+    .page p { margin: 0 0 4px; }
+    input[type=text] {
+      width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--bg1); color: var(--ink); font: 14px Consolas, monospace;
+    }
+    .opts label { display: block; padding: 4px 0; cursor: pointer; }
+    .hint { color: var(--soft); font-size: 12px; margin-top: 6px; }
     pre {
       margin: 0; padding: 10px; border-radius: 10px; background: var(--bg1); color: var(--soft);
       font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; word-break: break-all;
@@ -70,9 +85,27 @@
       </div>
     </header>
 
+    <div class="bar">
+      <div id="coinsBox">🪙 <span id="coins"></span></div>
+      <div id="spinsBox">🎰 <span id="spins"></span></div>
+      <div id="vipBox">👑 <span id="vip"></span></div>
+    </div>
+
+    <!-- 自定义消息 live_event 打开的活动横幅 -->
+    <div id="event" class="event" hidden></div>
+
+    <!-- 点击通知后打开的页面（网址 ?page=order&id=... 决定） -->
+    <section id="page" class="panel page" hidden>
+      <h2 id="pageTitle"></h2>
+      <div id="pageBody"></div>
+      <button id="pageBack">返回首页</button>
+    </section>
+
     <section class="hero">
       <img src="./icon.png" alt="Lucky 7" />
       <h1>PLAY BIG.<br /><span class="gold">WIN BIGGER.</span></h1>
+      <div class="jackpot">JACKPOT</div>
+      <div id="jackpot" class="gold"></div>
     </section>
 
     <section class="panel">
@@ -85,8 +118,18 @@
       <button id="install" hidden>安装到桌面（PWA）</button>
     </section>
 
+    <section class="panel opts">
+      <h2>标签 / 别名</h2>
+      <label><input type="checkbox" class="tag" value="hx_inactive_7d" /> hx_inactive_7d（7 天未登录）</label>
+      <label><input type="checkbox" class="tag" value="hx_vip" /> hx_vip（VIP 玩家）</label>
+      <div class="hint">别名（玩家账号）</div>
+      <input type="text" id="alias" value="hx_player_1001" maxlength="40" aria-label="别名" />
+      <button id="setTags">设置</button>
+      <div class="hint" id="tagResult">每次设置会覆盖之前的标签和别名</div>
+    </section>
+
     <section class="panel">
-      <h2>收到的消息</h2>
+      <h2>收到的消息 <span id="kind" class="badge" hidden></span></h2>
       <pre id="msgs">（暂无）</pre>
     </section>
 
@@ -102,9 +145,16 @@
     // 2. 你的 AppKey（控制台「应用信息」里复制）
     var APPKEY = "867a5b19d5b3f56f611c21e8";
 
+    function $(id) { return document.getElementById(id); }
+
+    // 显示时不写出这些字段，截图、录屏不用打码
+    function safe(key, value) {
+      return /passwd|_uid$/.test(key) ? undefined : value;
+    }
+
     function log(text, data) {
       document.getElementById("log").textContent +=
-        new Date().toLocaleTimeString() + "  " + text + (data ? "  " + JSON.stringify(data) : "") + "\n";
+        new Date().toLocaleTimeString() + "  " + text + (data ? "  " + JSON.stringify(data, safe) : "") + "\n";
     }
 
     // 状态标签：ok = 绿色，bad = 红色，不填 = 灰色
@@ -155,11 +205,142 @@
       return "web_" + Math.abs(h);
     }
 
+    // ---------- 游戏数据（只是演示，保存在浏览器里）----------
+    var game = { coins: 12800, spins: 10, jackpot: 1250000, vip: false, event: "" };
+    try { Object.assign(game, JSON.parse(localStorage.getItem("lucky7") || "{}")); } catch (e) {}
+
+    function render() {
+      $("coins").textContent = game.coins.toLocaleString();
+      $("spins").textContent = game.spins.toLocaleString();
+      $("vip").textContent = game.vip ? "VIP" : "普通";
+      $("jackpot").textContent = game.jackpot.toLocaleString();
+      $("event").hidden = !game.event;
+      $("event").textContent = "⚡ 限时活动：" + game.event;
+      try { localStorage.setItem("lucky7", JSON.stringify(game)); } catch (e) {}
+    }
+
+    function flash(id) {
+      var el = $(id);
+      el.classList.remove("flash");
+      void el.offsetWidth; // 重新播放动画
+      el.classList.add("flash");
+    }
+
+    // ---------- 自定义消息：内容是 JSON，和 Lucky 7 App 一样 ----------
+    function amount(a) {
+      var n = Math.trunc(Number(a.amount));
+      return n > 0 && n <= 1e9 ? n : 0; // 数额不合法就不执行
+    }
+    var ACTIONS = {
+      add_coins: function (a) { game.coins += amount(a); flash("coinsBox"); },
+      add_spins: function (a) { game.spins += amount(a); flash("spinsBox"); },
+      set_jackpot: function (a) { if (amount(a)) game.jackpot = amount(a); },
+      live_event: function (a) { game.event = String(a.name || ""); },
+      set_vip: function (a) { game.vip = a.value === true; flash("vipBox"); }
+    };
+
+    function has(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
+
+    function runCustom(text) {
+      var list;
+      try { list = JSON.parse(text); } catch (e) { return log("自定义消息不是 JSON，不执行"); }
+      [].concat(list).forEach(function (a) {
+        if (a && has(ACTIONS, a.action)) {
+          ACTIONS[a.action](a);
+          log("执行自定义消息：" + a.action);
+        } else {
+          log("不认识的自定义消息，不执行");
+        }
+      });
+      render();
+    }
+
+    // ---------- 点击通知跳转：?page=order&id=A1001 ----------
+    var PAGES = {
+      order: function (id) { return ["📦 订单详情", "订单号：" + (id || "无"), "状态：购买成功，金币已到账"]; },
+      event: function (id) { return ["🎄 活动详情", "活动：" + (id || "圣诞活动"), "登录即可领取圣诞宝箱"]; },
+      gift: function () { return ["🎁 回归礼包", "欢迎回来！", "7 天未登录礼包：5,000 金币"]; }
+    };
+
+    function openPage(url, from) {
+      var q = new URL(url, location.href).searchParams;
+      var name = q.get("page") || "";
+      $("page").hidden = !has(PAGES, name);
+      if (!has(PAGES, name)) return;
+      var text = PAGES[name]((q.get("id") || "").slice(0, 60));
+      $("pageTitle").textContent = text[0];
+      $("pageBody").textContent = "";
+      text.slice(1).forEach(function (line) {
+        var el = document.createElement("p");
+        el.textContent = line;
+        $("pageBody").appendChild(el);
+      });
+      log("打开页面：" + name + "（" + from + "）");
+      scrollTo(0, 0);
+    }
+
+    $("pageBack").onclick = function () {
+      history.replaceState(null, "", location.pathname);
+      $("page").hidden = true;
+    };
+
+    // 页面已经开着时，默认的点击策略（Focus）只会切回这个页面，不会打开通知里的新网址。
+    // 所以收到 Service Worker 的点击消息后，自己打开对应页面。
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener("message", function (e) {
+        var m = e.data || {};
+        var d = m.data || {};
+        if (m.actionType === "click" && d.engagelab_a_str === "Focus" && d.engagelab_url) {
+          openPage(d.engagelab_url, "点击通知，页面已开着");
+        }
+      });
+    }
+
+    // ---------- 标签 / 别名 ----------
+    $("setTags").onclick = function () {
+      var tags = [].map.call(document.querySelectorAll(".tag:checked"), function (el) { return el.value; });
+      var alias = $("alias").value.trim();
+      if (!alias) { $("tagResult").textContent = "别名不能为空"; return; }
+      $("tagResult").textContent = "设置中…";
+      new Promise(function (ok) { ok(MTpushInterface.setTagsAlias({ tags: tags, alias: alias })); })
+        .then(function () {
+          $("tagResult").textContent = "已设置：标签 [" + tags.join(", ") + "]，别名 " + alias;
+          log($("tagResult").textContent);
+        })
+        .catch(function (err) {
+          $("tagResult").textContent = "设置失败（看日志）";
+          log("设置标签 / 别名失败：" + ((err && (err.message || err.status)) || err));
+        });
+    };
+
     // 4. 先注册“收到消息”的监听（页面开着时收到的推送会到这里）
+    var done = {}; // 同一条消息只处理一次（两个通道都可能收到）
     MTpushInterface.onMsgReceive(function (msg) {
       log("收到消息", msg);
-      document.getElementById("msgs").textContent = JSON.stringify(msg, null, 2);
+      $("msgs").textContent = JSON.stringify(msg, safe, 2);
+      var d = msg.data || {};
+      // type 0（EngageLab 通道）：data.messages[]；type 1（系统通道）：data 本身
+      (d.messages && d.messages.length ? d.messages : [d]).forEach(function (m) {
+        var inner = m.data || {};
+        function pick(k) { return m[k] !== undefined ? m[k] : inner[k]; }
+        var n = pick("engagelab_ntf_or_msg");
+        if (n === undefined) n = pick("ntf_or_msg");
+        var kind = n === 7 ? "应用内消息" : n === 1 || n === 3 ? "通知消息" : "自定义消息";
+        $("kind").hidden = false;
+        badge("kind", kind + " · " + (msg.type === 0 ? "EngageLab 通道" : "系统通道"), "ok");
+        var id = pick("msg_id") || m.tag;
+        if (id && done[id]) return;
+        if (id) done[id] = true;
+        if (kind === "自定义消息") runCustom(pick("content") || m.body || pick("message") || "");
+      });
     });
+
+    // 应用内消息由 SDK 自己弹窗，页面只记录展示和点击
+    MTpushInterface.onMsgDisplay(function (e) { log("展示回调", e); });
+    MTpushInterface.onMsgClick(function (e) { log("点击回调", e); });
+
+    render();
+    openPage(location.href, "从网址打开");
 
     // 5. 页面一打开就自动初始化
     showPermission();

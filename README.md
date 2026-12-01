@@ -25,6 +25,18 @@ EngageLab MTPush Web SDK 3.4.0 的网页集成示例。
    - 走 EngageLab 通道（`mtpush` 等）：页面需要开着，`onMsgReceive` 收到（type 0）。
    - 页面关闭、浏览器开着：靠浏览器系统通道，Service Worker 弹系统通知。
 
+## 演示内容（和 Lucky 7 App 一样的场景）
+
+| 测试 | 怎么推 | 效果 |
+| --- | --- | --- |
+| 自定义消息 | `{"action":"add_coins","amount":500}`、`add_spins`、`set_jackpot`、`{"action":"live_event","name":"双倍奖金"}`、`{"action":"set_vip","value":true}`，也可以放进 `[]` 一次多个 | 页面数据马上变 |
+| 应用内消息 | 控制台「应用内消息」 | SDK 在页面里弹窗 |
+| 标签 / 别名 | 页面勾选后点「设置」，控制台按标签 `hx_inactive_7d` / `hx_vip` 或别名 `hx_player_1001` 推 | 只有设置过的设备收到 |
+| 点击跳转 | 跳转链接 `.../web-push-demo/?page=order&id=A1001`（`order` / `event` / `gift`） | 点击后打开对应页面 |
+
+`setTagsAlias` 每次会覆盖设备原来的标签和别名，别名不能为空。
+页面已开着时，默认点击策略只切回页面、不跳转，所以页面监听 Service Worker 的点击消息，自己打开对应内容。
+
 ## 运行
 
 ```powershell
