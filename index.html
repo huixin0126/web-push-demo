@@ -90,6 +90,11 @@
     #toast.custom { background: #1FA855; }
     #toast.inapp { background: #E07A10; }
     #toast.game { background: #6B3FE0; }
+    /* SDK 的应用内消息弹窗固定宽 640px，窄窗口会被切掉；.mt_webpush_preivew 是 SDK 里的写法 */
+    .mt_webpush_preivew .modal { max-width: calc(100vw - 32px) !important; border-radius: 16px; overflow: hidden; color: #222; }
+    .mt_webpush_preivew .mode-data-push-wrap, .mt_webpush_preivew .modal-content { max-width: 100% !important; }
+    .mt_webpush_preivew .modal-title, .mt_webpush_preivew .modal-subtitle { max-width: 100% !important; }
+    .mt_webpush_preivew > button { display: none; } /* SDK 自带的“打开新页面预览” */
     .hint { color: var(--soft); font-size: 12px; margin-top: 6px; }
     pre {
       margin: 0; padding: 10px; border-radius: 10px; background: var(--bg1); color: var(--soft);
