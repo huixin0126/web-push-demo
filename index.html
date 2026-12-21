@@ -68,6 +68,28 @@
       background: var(--bg1); color: var(--ink); font: 14px Consolas, monospace;
     }
     .opts label { display: block; padding: 4px 0; cursor: pointer; }
+    header .who { margin-left: auto; text-align: right; font-size: 12px; color: var(--soft); }
+    @media (max-width: 480px) { header .sub { display: none; } }
+    header .who b { display: block; color: var(--ink); font-size: 14px; }
+    #gear { width: 38px; height: 38px; margin: 0; padding: 0; flex: none; font-size: 18px; border-radius: 50%; background: var(--panel2); color: var(--ink); }
+    .menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .menu button { margin: 0; padding: 14px 4px; border-radius: 18px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); font-size: 14px; }
+    .menu i { display: block; font-style: normal; font-size: 30px; line-height: 1.3; }
+    .poster { display: block; width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 14px; margin-bottom: 12px; }
+    .page h2 { font-size: 20px; }
+    button.ghost { background: var(--panel2); color: var(--ink); }
+    button:disabled { background: var(--panel2); color: var(--green); cursor: default; }
+    .boxes { display: flex; gap: 10px; margin: 18px 0; }
+    .boxes button { margin: 0; font-size: 46px; padding: 18px 0; border-radius: 18px; background: var(--panel2); border: 1px solid rgba(255, 200, 61, .4); }
+    .boxes .open { box-shadow: 0 0 0 3px var(--gold); }
+    .boxes .off { opacity: .3; }
+    #toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; width: min(440px, calc(100% - 32px));
+      padding: 12px 16px; border-radius: 14px; font-weight: 700; color: #fff; background: #2F7BFF; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+    }
+    #toast.custom { background: #1FA855; }
+    #toast.inapp { background: #E07A10; }
+    #toast.game { background: #6B3FE0; }
     .hint { color: var(--soft); font-size: 12px; margin-top: 6px; }
     pre {
       margin: 0; padding: 10px; border-radius: 10px; background: var(--bg1); color: var(--soft);
@@ -83,10 +105,13 @@
         <div class="logo">LUCKY <span class="gold">7</span></div>
         <div class="sub">EngageLab WebPush Demo</div>
       </div>
+      <div class="who"><b id="player"></b><span id="bell"></span></div>
+      <button id="gear" title="测试面板" aria-label="测试面板">⚙</button>
     </header>
 
     <div class="bar">
       <div id="coinsBox">🪙 <span id="coins"></span></div>
+      <div id="gemsBox">💎 <span id="gems"></span></div>
       <div id="spinsBox">🎰 <span id="spins"></span></div>
       <div id="vipBox">👑 <span id="vip"></span></div>
     </div>
@@ -101,12 +126,24 @@
       <button id="pageBack">返回首页</button>
     </section>
 
+    <div id="home">
     <section class="hero">
       <img src="./icon.png" alt="Lucky 7" />
       <h1>PLAY BIG.<br /><span class="gold">WIN BIGGER.</span></h1>
       <div class="jackpot">JACKPOT</div>
       <div id="jackpot" class="gold"></div>
     </section>
+    <nav class="menu">
+      <button data-go="event"><i>🎄</i>圣诞活动</button>
+      <button data-go="shop"><i>🛍️</i>商城</button>
+      <button data-go="orders"><i>📦</i>我的订单</button>
+    </nav>
+    </div>
+
+    <button id="allow" hidden>🔔 允许通知，活动和订单第一时间知道</button>
+
+    <!-- 测试面板：默认隐藏，点右上角 ⚙ 显示 -->
+    <div id="dev" hidden>
 
     <section class="panel">
       <h2>推送状态</h2>
@@ -114,7 +151,6 @@
       <div class="row"><span>EngageLab 通道</span><span id="channel" class="badge">连接中…</span></div>
       <div class="row"><span>通知权限</span><span id="perm" class="badge"></span></div>
       <div class="row"><span>打开方式</span><span id="mode" class="badge"></span></div>
-      <button id="allow" hidden>允许通知</button>
       <button id="install" hidden>安装到桌面（PWA）</button>
     </section>
 
@@ -136,8 +172,11 @@
     <section class="panel">
       <h2>日志</h2>
       <pre id="log"></pre>
+      <button id="reset" class="ghost">重置游戏数据</button>
     </section>
+    </div>
   </main>
+  <div id="toast" role="status" hidden></div>
 
   <!-- 1. 引入 Web SDK（sw 文件不用引入，SDK 会自动注册） -->
   <script src="./webSdk.produce.min.3.4.0.js"></script>
@@ -170,6 +209,7 @@
       badge("perm", p, p === "granted" ? "ok" : p === "default" ? "" : "bad");
       // 还没选择时才显示按钮（iPhone 必须由用户点击才能申请权限）
       document.getElementById("allow").hidden = p !== "default";
+      $("bell").textContent = p === "granted" ? "🔔 通知已开启" : "🔕 通知未开启";
     }
 
     document.getElementById("allow").onclick = function () {
@@ -197,21 +237,27 @@
       log("PWA 安装成功");
     });
 
-    // 3. user_str：用浏览器信息生成一个固定的编号，同一个浏览器每次打开都一样
+    // 3. user_str：第一次打开时生成，然后保存。浏览器升级后也不变，RegistrationID 就不会变
     function getUserStr() {
+      var saved = null;
+      try { saved = localStorage.getItem("lucky7_user_str"); } catch (e) {}
+      if (saved) return saved;
       var s = navigator.userAgent + navigator.language + screen.width + "x" + screen.height +
               Intl.DateTimeFormat().resolvedOptions().timeZone;
       var h = 0;
       for (var i = 0; i < s.length; i++) { h = (h << 5) - h + s.charCodeAt(i); h |= 0; }
-      return "web_" + Math.abs(h);
+      saved = "web_" + Math.abs(h);
+      try { localStorage.setItem("lucky7_user_str", saved); } catch (e) {}
+      return saved;
     }
 
     // ---------- 游戏数据（只是演示，保存在浏览器里）----------
-    var game = { coins: 12800, spins: 10, jackpot: 1250000, vip: false, event: "" };
+    var game = { coins: 12800, spins: 10, gems: 30, jackpot: 1250000, vip: false, event: "", orders: [], claimed: {} };
     try { Object.assign(game, JSON.parse(localStorage.getItem("lucky7") || "{}")); } catch (e) {}
 
     function render() {
       $("coins").textContent = game.coins.toLocaleString();
+      $("gems").textContent = game.gems.toLocaleString();
       $("spins").textContent = game.spins.toLocaleString();
       $("vip").textContent = game.vip ? "VIP" : "普通";
       $("jackpot").textContent = game.jackpot.toLocaleString();
@@ -234,55 +280,187 @@
     }
     var ACTIONS = {
       add_coins: function (a) { game.coins += amount(a); flash("coinsBox"); },
+      add_gems: function (a) { game.gems += amount(a); flash("gemsBox"); },
       add_spins: function (a) { game.spins += amount(a); flash("spinsBox"); },
       set_jackpot: function (a) { if (amount(a)) game.jackpot = amount(a); },
       live_event: function (a) { game.event = String(a.name || ""); },
       set_vip: function (a) { game.vip = a.value === true; flash("vipBox"); }
     };
 
+    var LABELS = { add_coins: "金币增加", add_gems: "钻石增加", add_spins: "免费转增加", set_jackpot: "奖池更新", live_event: "限时活动更新", set_vip: "VIP 更新" };
+
     function has(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
 
     function runCustom(text) {
-      var list;
+      var list, names = [];
       try { list = JSON.parse(text); } catch (e) { return log("自定义消息不是 JSON，不执行"); }
       [].concat(list).forEach(function (a) {
         if (a && has(ACTIONS, a.action)) {
           ACTIONS[a.action](a);
+          names.push(LABELS[a.action]);
           log("执行自定义消息：" + a.action);
         } else {
           log("不认识的自定义消息，不执行");
         }
       });
       render();
+      if (names.length) toast("⚡ 自定义消息：" + names.join("，"), "custom");
     }
 
-    // ---------- 点击通知跳转：?page=order&id=A1001 ----------
+    // 屏幕下方的提示：蓝 = 通知，绿 = 自定义消息，橙 = 应用内消息，紫 = 游戏操作
+    var toastTimer;
+    function toast(text, type) {
+      $("toast").textContent = text;
+      $("toast").className = type;
+      $("toast").hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { $("toast").hidden = true; }, 6000);
+    }
+
+    // ---------- 页面：?page=order&id=ORD...  点击通知和页面按钮都用同一个网址 ----------
+    function el(tag, text, cls) {
+      var e = document.createElement(tag);
+      if (text) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    }
+    function row(name, value) {
+      var r = el("div", "", "row");
+      r.append(el("span", name), el("span", value));
+      return r;
+    }
+    function poster(name) {
+      var i = el("img", "", "poster");
+      i.src = "./img/" + name + ".jpg";
+      i.alt = "";
+      return i;
+    }
+    // 领取按钮：每种奖励只能领一次
+    function claimButton(key, text, give, done) {
+      var b = el("button", game.claimed[key] ? "✅ 已领取" : text);
+      b.disabled = !!game.claimed[key];
+      b.onclick = function () {
+        if (game.claimed[key]) return;
+        game.claimed[key] = true;
+        give();
+        render();
+        b.disabled = true;
+        b.textContent = "✅ 已领取";
+        toast(done, "game");
+      };
+      return b;
+    }
+
+    // 每个页面返回 [标题, 元素...]
     var PAGES = {
-      order: function (id) { return ["📦 订单详情", "订单号：" + (id || "无"), "状态：购买成功，金币已到账"]; },
-      event: function (id) { return ["🎄 活动详情", "活动：" + (id || "圣诞活动"), "登录即可领取圣诞宝箱"]; },
-      gift: function () { return ["🎁 回归礼包", "欢迎回来！", "7 天未登录礼包：5,000 金币"]; }
+      gift: function () {
+        return ["🎁 回归礼包", poster("comeback7"), el("p", "好久不见！7 天没登录的玩家专属："),
+          el("p", "🪙 2,000 金币 + 🎰 10 次免费转"),
+          claimButton("gift", "领取回归礼包", function () {
+            game.coins += 2000; game.spins += 10; flash("coinsBox"); flash("spinsBox");
+          }, "🎉 欢迎回来！金币 +2,000，免费转 +10")];
+      },
+      event: function () {
+        return ["🎄 圣诞狂欢夜", poster("xmas2026"), row("活动时间", "12-20 ~ 12-31"),
+          el("p", "圣诞限定老虎机“雪夜 777”限时开放，奖池额外 +50%。"),
+          claimButton("event", "参加活动", function () {
+            game.jackpot = Math.round(game.jackpot * 1.5);
+          }, "🎄 已参加，奖池 +50%")];
+      },
+      box: function () {
+        var tip = el("p", game.claimed.box ? "宝箱已经打开过了" : "三个宝箱里藏着圣诞奖励，选一个打开吧！");
+        var boxes = el("div", "", "boxes");
+        [0, 1, 2].forEach(function (n) {
+          var b = el("button", "🎁");
+          b.setAttribute("aria-label", "宝箱 " + (n + 1));
+          b.onclick = function () {
+            if (game.claimed.box) return;
+            game.claimed.box = true;
+            game.coins += 5000;
+            render();
+            flash("coinsBox");
+            [].forEach.call(boxes.children, function (x) { x.className = x === b ? "open" : "off"; });
+            b.textContent = "🎅";
+            tip.textContent = "恭喜！圣诞老人徽章 + 5,000 金币";
+            toast("🎅 开箱成功，金币 +5,000", "game");
+          };
+          boxes.append(b);
+        });
+        return ["🎁 圣诞宝箱", tip, boxes];
+      },
+      shop: function () {
+        var buy = el("button", "💎 一小袋钻石 x60 · ¥6.00");
+        buy.onclick = function () {
+          var d = new Date();
+          function two(n) { return String(n).padStart(2, "0"); }
+          var day = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+          var o = {
+            id: "ORD" + day.replace(/-/g, "") + String(game.orders.length + 1).padStart(3, "0"),
+            time: day + " " + two(d.getHours()) + ":" + two(d.getMinutes())
+          };
+          game.orders.unshift(o);
+          game.gems += 60;
+          render();
+          flash("gemsBox");
+          log("演示支付成功：" + o.id);
+          toast("✅ 支付成功（演示），订单号 " + o.id, "game");
+        };
+        return ["🛍️ 商城", el("p", "演示商城：不会真的扣钱"), buy];
+      },
+      orders: function () {
+        var out = ["📦 我的订单"];
+        if (!game.orders.length) out.push(el("p", "还没有订单"));
+        game.orders.forEach(function (o) {
+          var b = el("button", o.id + " · ¥6.00", "ghost");
+          b.onclick = function () { go("order", o.id); };
+          out.push(b);
+        });
+        return out;
+      },
+      order: function (id) {
+        var o = game.orders.filter(function (x) { return x.id === id; })[0];
+        if (!o) return ["📦 订单详情", row("订单号", id || "无"), el("p", "这台设备上没有这笔订单")];
+        return ["📦 订单详情", row("状态", "✅ 已到账"), row("订单号", o.id), row("商品", "一小袋钻石 x60"),
+          row("金额", "¥6.00"), row("时间", o.time)];
+      }
     };
 
     function openPage(url, from) {
       var q = new URL(url, location.href).searchParams;
       var name = q.get("page") || "";
-      $("page").hidden = !has(PAGES, name);
-      if (!has(PAGES, name)) return;
-      var text = PAGES[name]((q.get("id") || "").slice(0, 60));
-      $("pageTitle").textContent = text[0];
+      var known = has(PAGES, name);
+      $("page").hidden = !known;
+      $("home").hidden = known;
+      if (!known) return;
+      var parts = PAGES[name]((q.get("id") || "").slice(0, 60));
+      $("pageTitle").textContent = parts[0];
       $("pageBody").textContent = "";
-      text.slice(1).forEach(function (line) {
-        var el = document.createElement("p");
-        el.textContent = line;
-        $("pageBody").appendChild(el);
-      });
-      log("打开页面：" + name + "（" + from + "）");
+      parts.slice(1).forEach(function (e) { $("pageBody").append(e); });
+      if (from) log("打开页面：" + name + "（" + from + "）");
       scrollTo(0, 0);
     }
 
-    $("pageBack").onclick = function () {
-      history.replaceState(null, "", location.pathname);
-      $("page").hidden = true;
+    // 在页面里切换，不重新加载
+    function go(name, id) {
+      history.pushState(null, "", location.pathname + (name ? "?page=" + name + (id ? "&id=" + encodeURIComponent(id) : "") : ""));
+      openPage(location.href);
+    }
+    addEventListener("popstate", function () { openPage(location.href); });
+    $("pageBack").onclick = function () { go(""); };
+    document.querySelectorAll("[data-go]").forEach(function (b) {
+      b.onclick = function () { go(b.getAttribute("data-go")); };
+    });
+
+    // ---------- 测试面板 ----------
+    function showDev(on) {
+      $("dev").hidden = !on;
+      try { localStorage.setItem("lucky7_dev", on ? "1" : ""); } catch (e) {}
+    }
+    try { showDev(localStorage.getItem("lucky7_dev") === "1"); } catch (e) {}
+    $("gear").onclick = function () { showDev($("dev").hidden); };
+    $("reset").onclick = function () {
+      try { localStorage.removeItem("lucky7"); } catch (e) {}
+      location.href = location.pathname;
     };
 
     // 页面已经开着时，默认的点击策略（Focus）只会切回这个页面，不会打开通知里的新网址。
@@ -292,12 +470,24 @@
         var m = e.data || {};
         var d = m.data || {};
         if (m.actionType === "click" && d.engagelab_a_str === "Focus" && d.engagelab_url) {
-          openPage(d.engagelab_url, "点击通知，页面已开着");
+          var u = new URL(d.engagelab_url, location.href);
+          // 只处理本站的网址
+          if (u.origin === location.origin) {
+            history.pushState(null, "", location.pathname + u.search);
+            openPage(u.href, "点击通知，页面已开着");
+          }
         }
       });
     }
 
     // ---------- 标签 / 别名 ----------
+    // 别名 = 玩家账号（真实网站在登录成功后设置）
+    function showPlayer(name) {
+      $("player").textContent = name;
+      try { localStorage.setItem("lucky7_player", name); } catch (e) {}
+    }
+    try { $("alias").value = localStorage.getItem("lucky7_player") || $("alias").value; } catch (e) {}
+    showPlayer($("alias").value);
     $("setTags").onclick = function () {
       var tags = [].map.call(document.querySelectorAll(".tag:checked"), function (el) { return el.value; });
       var alias = $("alias").value.trim();
@@ -305,6 +495,7 @@
       $("tagResult").textContent = "设置中…";
       new Promise(function (ok) { ok(MTpushInterface.setTagsAlias({ tags: tags, alias: alias })); })
         .then(function () {
+          showPlayer(alias);
           $("tagResult").textContent = "已设置：标签 [" + tags.join(", ") + "]，别名 " + alias;
           log($("tagResult").textContent);
         })
@@ -332,6 +523,8 @@
         var id = pick("msg_id") || m.tag;
         if (id && done[id]) return;
         if (id) done[id] = true;
+        if (kind === "通知消息") toast("🔔 通知消息：" + (msg.title || m.title || pick("title") || "已收到"), "notice");
+        if (kind === "应用内消息") toast("💬 应用内消息", "inapp");
         // 自定义消息的内容在 message.msg_content（实测，EngageLab 通道）
         var body = pick("message");
         if (kind === "自定义消息") runCustom((body && body.msg_content) || pick("content") || m.body || "");
