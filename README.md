@@ -34,7 +34,7 @@ EngageLab MTPush Web SDK 3.4.0 的网页集成示例。
 | 2 圣诞活动 | 通知消息 + 大图片，跳转 `?page=event` | 点击打开活动页 |
 | 3 限时活动 | 自定义消息 `[{"action":"live_event","name":"双倍奖金 · 30 分钟"},{"action":"set_jackpot","amount":8888888}]` | 没有通知，页面横幅和奖池马上变 |
 | 4 圣诞宝箱 | 应用内消息，按钮跳转 `?page=box` | 页面内弹窗，点击后开宝箱 |
-| 5 付款后发订单 | 先在商城购买，再按别名 `hx_player_1001` 推通知，跳转 `?page=order&id=订单号` | 点击打开这笔订单 |
+| 5 付款后发订单 | 先在商城购买，再按别名 `player_1001` 推通知，跳转 `?page=order&id=订单号` | 点击打开这笔订单 |
 
 跳转链接要写完整网址，例如 `https://huixin0126.github.io/web-push-demo/?page=gift`。
 自定义消息还支持 `add_coins`、`add_gems`、`add_spins`（加 `amount`）和 `{"action":"set_vip","value":true}`。
