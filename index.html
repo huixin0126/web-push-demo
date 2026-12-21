@@ -456,6 +456,16 @@
       b.onclick = function () { go(b.getAttribute("data-go")); };
     });
 
+    // 应用内消息的按钮由 SDK 用 window.open 打开。本站的页面直接在当前窗口打开，不多开一个网页
+    var openWindow = window.open;
+    window.open = function (url) {
+      var u = new URL(url || "", location.href);
+      if (!url || u.origin !== location.origin || u.pathname !== location.pathname) return openWindow.apply(window, arguments);
+      history.pushState(null, "", u.pathname + u.search);
+      openPage(u.href, "点击应用内消息");
+      return window;
+    };
+
     // ---------- 测试面板 ----------
     function showDev(on) {
       $("dev").hidden = !on;
