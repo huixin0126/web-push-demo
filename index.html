@@ -155,6 +155,8 @@
       <div class="row"><span>RegistrationID</span><span id="regid">初始化中…</span></div>
       <div class="row"><span>EngageLab 通道</span><span id="channel" class="badge">连接中…</span></div>
       <div class="row"><span>通知权限</span><span id="perm" class="badge"></span></div>
+      <div class="row"><span>MA（营销自动化）</span><span id="ma" class="badge">连接中…</span></div>
+      <div class="row"><span>MA 用户 ID</span><span id="maUser"></span></div>
       <div class="row"><span>打开方式</span><span id="mode" class="badge"></span></div>
       <button id="install" hidden>安装到桌面（PWA）</button>
     </section>
@@ -254,6 +256,32 @@
       saved = "web_" + Math.abs(h);
       try { localStorage.setItem("lucky7_user_str", saved); } catch (e) {}
       return saved;
+    }
+
+    // ---------- MA（营销自动化）----------
+    // MA 用户 ID：每个浏览器随机生成一次，不和别人重复。以后 App 接入 MA 时要用同一个 ID
+    function getMaUserId() {
+      var id = null;
+      try { id = localStorage.getItem("lucky7_ma_user_id"); } catch (e) {}
+      if (id) return id;
+      var n = crypto.getRandomValues(new Uint32Array(2));
+      id = "lucky7_" + n[0].toString(36) + n[1].toString(36);
+      try { localStorage.setItem("lucky7_ma_user_id", id); } catch (e) {}
+      return id;
+    }
+
+    // 上报事件给 MA，旅程靠它启动。MA 没准备好时只写日志，不影响页面
+    var maReady = false;
+    function track(name, properties) {
+      if (!maReady || !window.MAInterface) { log("MA 还没连接，事件没有上报：" + name); return false; }
+      try {
+        window.MAInterface.onEvent({ name: name, properties: properties || {} });
+        log("已调用 MA 上报：" + name, properties);
+        return true;
+      } catch (e) {
+        log("MA 上报失败：" + name + "  " + (e && e.message));
+        return false;
+      }
     }
 
     // ---------- 游戏数据（只是演示，保存在浏览器里）----------
@@ -408,9 +436,15 @@
           render();
           flash("gemsBox");
           log("演示支付成功：" + o.id);
+          track("purchase", { product_name: "一小袋钻石 x60" }); // 旅程：已购买，不再提醒
           toast("✅ 支付成功（演示），订单号 " + o.id, "game");
         };
-        return ["🛍️ 商城", el("p", "演示商城：不会真的扣钱"), buy];
+        var cart = el("button", "🛒 加入购物车");
+        cart.onclick = function () {
+          var ok = track("add_to_cart", { product_name: "一小袋钻石 x60" }); // 旅程：从这里开始
+          toast(ok ? "🛒 已加入购物车" : "🛒 已加入购物车（MA 未连接，看日志）", "game");
+        };
+        return ["🛍️ 商城", el("p", "演示商城：不会真的扣钱"), el("p", "💎 一小袋钻石 x60"), cart, buy];
       },
       orders: function () {
         var out = ["📦 我的订单"];
@@ -557,11 +591,22 @@
     showPermission();
     var userStr = getUserStr();
     log("开始初始化，user_str = " + userStr);
+    var maUserId = getMaUserId();
+    $("maUser").textContent = maUserId;
 
     MTpushInterface.init({
       appkey: APPKEY,
       user_str: userStr,
       swUrl: "./sw.produce.min.3.4.0.js",
+      // MA：SDK 会自动加载 MA 模块，并把 RegistrationID 传过去
+      maOpen: true,
+      appName: "Lucky 7",
+      userIdentity: { user_id: maUserId },
+      maCompletion: function (code, msg) {
+        maReady = code === 0;
+        badge("ma", maReady ? "已连接" : "失败 " + code, maReady ? "ok" : "bad");
+        log("MA 初始化结果：" + code, msg);
+      },
       canGetInfo: function () {
         // 到这里就拿到 RegistrationID 了
         var regid = MTpushInterface.getRegistrationID();
@@ -574,6 +619,7 @@
       },
       fail: function (err) {
         badge("channel", "失败", "bad");
+        badge("ma", "未连接", "bad"); // 推送没连上，MA 也不会启动
         document.getElementById("regid").textContent = "初始化失败（看下方日志）";
         log("初始化失败", err);
       },
