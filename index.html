@@ -359,6 +359,47 @@
       try { localStorage.setItem("lucky7", JSON.stringify(game)); } catch (e) {}
     }
 
+    // ---------- 云端同步：购物车和订单存在 Firestore，和 Lucky 7 App 共用 users/{User ID} 这一份 ----------
+    // 这段配置是公开的，不是密码；谁能读写由 Firestore 的规则决定。金币、钻石等余额不同步
+    var FIREBASE = {
+      apiKey: "AIzaSyAewFFbtnlIclT9XQSunggf0ohvVtX1X3Q",
+      projectId: "lucky7-demo",
+      appId: "1:46261065319:web:582c0e1621753065a026c2"
+    };
+    var cloudSave = null, cloudQueue = [];
+    // make(f) 返回要合并进去的字段。还没连上时先排队
+    function saveCloud(make) { cloudSave ? cloudSave(make) : cloudQueue.push(make); }
+
+    function startCloud(userId) {
+      var base = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+      Promise.all([import(base + "app.js"), import(base + "firestore.js")]).then(function (m) {
+        var f = m[1];
+        var ref = f.doc(f.getFirestore(m[0].initializeApp(FIREBASE)), "users", userId);
+        cloudSave = function (make) {
+          f.setDoc(ref, make(f), { merge: true }).catch(function (e) { log("云端保存失败：" + e.code); });
+        };
+        cloudQueue.splice(0).forEach(cloudSave);
+        f.onSnapshot(ref, function (snap) {
+          if (!snap.metadata.fromCache) showCloud(snap.data() || {}); // 没连上服务器时，先用本机的数据
+        }, function (e) { log("云端同步停止，只保存在本机：" + e.code); });
+      }).catch(function (e) { log("云端同步没有启动，只保存在本机：" + (e && e.message)); });
+    }
+
+    // 云端有变化（包括在 App 里加购、付款）→ 更新页面
+    function showCloud(data) {
+      var orders = Object.keys(data.orders || {}).map(function (id) { return Object.assign({}, data.orders[id], { id: id }); });
+      orders.sort(function (a, b) { return a.createdAt + a.id < b.createdAt + b.id ? 1 : -1; });
+      var cart = data.cart || [];
+      var cartChanged = JSON.stringify(cart) !== JSON.stringify(game.cart);
+      if (!cartChanged && JSON.stringify(orders) === JSON.stringify(game.orders)) return;
+      game.cart = cart;
+      game.orders = orders;
+      render();
+      if (cartChanged && $("pay").open) $("pay").close(); // 购物车变了，旧的付款金额不能用
+      if (/[?&]page=(shop|cart|orders|order)(&|$)/.test(location.search)) openPage(location.href);
+      log("云端已同步：购物车 " + cart.length + " 件，订单 " + orders.length + " 笔");
+    }
+
     function flash(id) {
       var el = $(id);
       el.classList.remove("flash");
@@ -463,6 +504,7 @@
     // 放进购物车。点通知 / 邮件打开时也用这个，但不上报 MA，不然会重新开始提醒
     function putInCart(p) {
       if (game.cart.indexOf(p.id) < 0) game.cart.push(p.id);
+      saveCloud(function (f) { return { cart: f.arrayUnion(p.id) }; });
       render();
     }
 
@@ -498,24 +540,34 @@
       var d = new Date();
       function two(n) { return String(n).padStart(2, "0"); }
       var day = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+      var prefix = "ORD" + day.replace(/-/g, ""), ids = items.map(function (p) { return p.id; });
+      var now = day + " " + [d.getHours(), d.getMinutes(), d.getSeconds()].map(two).join(":");
+      // 当天最大的编号 + 1，不和 App 的订单重复
+      var last = game.orders.reduce(function (n, x) { return x.id.indexOf(prefix) ? n : Math.max(n, Number(x.id.slice(prefix.length)) || 0); }, 0);
+      // 字段和 App 的 Order 一样（lib/game/catalog.dart）
       var o = {
-        id: "ORD" + day.replace(/-/g, "") + String(game.orders.length + 1).padStart(3, "0"),
-        time: day + " " + two(d.getHours()) + ":" + two(d.getMinutes()),
-        item: join(items, "name"), desc: join(items, "desc"), price: sum(items)
+        sku: ids.join(","), item: join(items, "name"), icon: items.length > 1 ? "🛍️" : items[0].icon, amount: join(items, "desc"),
+        price: "¥" + sum(items) + ".00", createdAt: now, paidAt: now, deliveredAt: now, status: "delivered"
       };
+      var id = prefix + String(last + 1).padStart(3, "0");
+      saveCloud(function (f) { var orders = {}; orders[id] = o; return { cart: f.arrayRemove.apply(null, ids), orders: orders }; });
+      o = Object.assign({}, o, { id: id });
       game.orders.unshift(o);
       items.forEach(function (p) { p.give(); });
       game.cart = [];
       render();
       log("演示支付成功：" + o.id);
-      track("purchase", { product_id: items.map(function (p) { return p.id; }).join(","), product_name: join(items, "name") }); // 旅程：已购买，不再提醒
+      track("purchase", { product_id: o.sku, product_name: join(items, "name") }); // 旅程：已购买，不再提醒
       go("orders");
       toast("✅ 支付成功（演示），订单号 " + o.id, "game");
     }
 
     // 以前的订单没有存商品，都是一小袋钻石
-    function orderItem(o) { return o.item ? o.item + "（" + o.desc + "）" : "一小袋钻石（💎 x60）"; }
-    function orderPrice(o) { return "¥" + (o.price || 6) + ".00"; }
+    function orderItem(o) { return o.item ? o.item + "（" + (o.amount || o.desc) + "）" : "一小袋钻石（💎 x60）"; }
+    function orderPrice(o) { return typeof o.price === "string" ? o.price : "¥" + (o.price || 6) + ".00"; }
+    // 状态和 App 一样。待支付、退款这些只有 App 里能操作
+    var STATUS = { unpaid: "💳 待支付（请在 App 付款）", paid: "⏳ 已付款", delivered: "✅ 已到账", refunding: "🔄 退款中", closed: "✖️ 已关闭", refunded: "↩️ 已退款" };
+    function orderStatus(o) { return STATUS[o.status] || STATUS.delivered; }
 
     // 商品卡片（商城和购物车共用），按钮由页面自己加
     function goodsCard(p) {
@@ -595,6 +647,7 @@
           del.setAttribute("aria-label", "从购物车删除 " + p.name);
           del.onclick = function () {
             game.cart = game.cart.filter(function (id) { return id !== p.id; });
+            saveCloud(function (f) { return { cart: f.arrayRemove(p.id) }; });
             render();
             openPage(location.href);
           };
@@ -619,7 +672,7 @@
         var out = ["📦 我的订单"];
         if (!game.orders.length) out.push(el("p", "还没有订单"));
         game.orders.forEach(function (o) {
-          var b = el("button", (o.item || "一小袋钻石") + " · " + orderPrice(o) + " · " + o.time, "ghost");
+          var b = el("button", (o.item || "一小袋钻石") + " · " + orderPrice(o) + " · " + orderStatus(o).split("（")[0] + " · " + (o.createdAt || o.time), "ghost");
           b.onclick = function () { go("order", o.id); };
           out.push(b);
         });
@@ -627,9 +680,9 @@
       },
       order: function (id) {
         var o = game.orders.filter(function (x) { return x.id === id; })[0];
-        if (!o) return ["📦 订单详情", row("订单号", id || "无"), el("p", "这台设备上没有这笔订单")];
-        return ["📦 订单详情", row("状态", "✅ 已到账"), row("订单号", o.id), row("商品", orderItem(o)),
-          row("金额", orderPrice(o)), row("时间", o.time)];
+        if (!o) return ["📦 订单详情", row("订单号", id || "无"), el("p", "没有找到这笔订单")];
+        return ["📦 订单详情", row("状态", orderStatus(o)), row("订单号", o.id), row("商品", orderItem(o)),
+          row("金额", orderPrice(o)), row("时间", o.createdAt || o.time)];
       }
     };
 
@@ -770,6 +823,7 @@
     log("开始初始化，user_str = " + userStr);
     var maUserId = getMaUserId();
     $("maUser").textContent = maUserId;
+    startCloud(maUserId);
 
     MTpushInterface.init({
       appkey: APPKEY,
