@@ -468,8 +468,8 @@
 
     function addToCart(p) {
       putInCart(p);
-      // 旅程：从这里开始。通知和邮件的内容、链接都用这几个字段
-      var ok = track("add_to_cart", { product_id: p.id, product_name: p.name, product_variant: p.plain + " · ¥" + p.price });
+      // 旅程：从这里开始。通知和邮件的内容、链接都用这几个字段；affiliation 是加购来源，旅程用它决定发 Web Push（web）还是 App Push（app）
+      var ok = track("add_to_cart", { product_id: p.id, product_name: p.name, product_variant: p.plain + " · ¥" + p.price, affiliation: "web" });
       openPage(location.href);
       toast("🛒 " + p.name + " 已加入购物车" + (ok ? "" : "（MA 未连接，看日志）"), "game");
     }
