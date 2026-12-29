@@ -445,12 +445,13 @@
     }
 
     // ---------- 商城：商品和 App 一样（lib/pages/shop_page.dart）----------
+    // plain 是通知和邮件用的规格，不能有 emoji：经过 MA 事件变量后会变成乱码
     var GOODS = [
       { icon: "🎟️", name: "免费转数", desc: "🎟️ x10", coins: 2000 },
-      { id: "gems60", icon: "💎", name: "一小袋钻石", desc: "💎 x60", price: 6, give: function () { game.gems += 60; flash("gemsBox"); } },
-      { id: "starter", icon: "🎁", name: "新手礼包", desc: "💎 x300 + 🎟️ x30", price: 30, give: function () { game.gems += 300; game.spins += 30; flash("gemsBox"); flash("spinsBox"); } },
-      { id: "season", icon: "🎄", name: "圣诞通行证", desc: "圣诞徽章 + 每日 💎 x100", price: 68, give: function () { game.gems += 100; flash("gemsBox"); } },
-      { id: "vip", icon: "👑", name: "VIP 月卡", desc: "专属皇冠 + 每日 🎟️ x5", price: 30, give: function () { game.vip = true; game.spins += 5; flash("spinsBox"); } }
+      { id: "gems60", icon: "💎", name: "一小袋钻石", desc: "💎 x60", plain: "60 钻石", price: 6, give: function () { game.gems += 60; flash("gemsBox"); } },
+      { id: "starter", icon: "🎁", name: "新手礼包", desc: "💎 x300 + 🎟️ x30", plain: "300 钻石 + 30 免费转数", price: 30, give: function () { game.gems += 300; game.spins += 30; flash("gemsBox"); flash("spinsBox"); } },
+      { id: "season", icon: "🎄", name: "圣诞通行证", desc: "圣诞徽章 + 每日 💎 x100", plain: "圣诞徽章 + 每日 100 钻石", price: 68, give: function () { game.gems += 100; flash("gemsBox"); } },
+      { id: "vip", icon: "👑", name: "VIP 月卡", desc: "专属皇冠 + 每日 🎟️ x5", plain: "专属皇冠 + 每日 5 免费转数", price: 30, give: function () { game.vip = true; game.spins += 5; flash("spinsBox"); } }
     ];
 
     // ---------- 购物车：保存商品编号，每种商品一件 ----------
@@ -468,7 +469,7 @@
     function addToCart(p) {
       putInCart(p);
       // 旅程：从这里开始。通知和邮件的内容、链接都用这几个字段
-      var ok = track("add_to_cart", { product_id: p.id, product_name: p.name, product_variant: p.desc + " · ¥" + p.price });
+      var ok = track("add_to_cart", { product_id: p.id, product_name: p.name, product_variant: p.plain + " · ¥" + p.price });
       openPage(location.href);
       toast("🛒 " + p.name + " 已加入购物车" + (ok ? "" : "（MA 未连接，看日志）"), "game");
     }
