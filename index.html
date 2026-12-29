@@ -96,6 +96,44 @@
     .mt_webpush_preivew .modal-title, .mt_webpush_preivew .modal-subtitle { max-width: 100% !important; }
     .mt_webpush_preivew > button { display: none; } /* SDK 自带的“打开新页面预览” */
     .hint { color: var(--soft); font-size: 12px; margin-top: 6px; }
+
+    /* ---------- 商城：和 Lucky 7 App 的商城页一样（lib/pages/shop_page.dart）---------- */
+    .bar > div { padding: 5px 10px; border-radius: 20px; border-width: 1.5px; font-weight: 800; text-align: left; white-space: nowrap; }
+    #coinsBox { flex: 4; color: var(--gold); border-color: rgba(255, 200, 61, .55); }
+    #gemsBox { flex: 3; color: #5AB8FF; border-color: rgba(90, 184, 255, .55); }
+    #spinsBox { flex: 3; color: #B57BFF; border-color: rgba(181, 123, 255, .55); }
+    #vipBox { flex: 3; }
+    #shopTop { display: none; align-items: center; gap: 4px; margin-bottom: 10px; }
+    #shopTop b { flex: 1; font-size: 20px; font-weight: 900; }
+    #shopTop .logo { font-size: 14px; }
+    #shopTop .logo .gold { font-size: 18px; }
+    #shopBack { width: 40px; height: 40px; margin: 0; padding: 0; background: none; color: var(--ink); font-size: 26px; line-height: 1; }
+    .in-shop header, .in-shop #vipBox, .in-shop #pageTitle, .in-shop #pageBack { display: none; }
+    .in-shop #shopTop { display: flex; }
+    .in-shop #page { padding: 0; border: 0; background: none; }
+    .goods { display: grid; gap: 10px; }
+    .item { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); text-align: left; }
+    .item .icon { flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: var(--panel2); font-size: 30px; line-height: 1; }
+    .item .info { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; line-height: 1.35; }
+    .item .info small { display: block; margin-top: 2px; color: var(--soft); font-size: 12px; font-weight: 400; }
+    .item button { flex: none; width: auto; margin: 0; padding: 11px 18px; border-radius: 14px; font-weight: 900; background: #FFD23F; box-shadow: 0 2px 4px rgba(255, 210, 63, .35); }
+    .item .cart { padding: 11px 12px; background: var(--panel2); color: var(--ink); box-shadow: none; }
+    .item + .item { margin: 0; }
+    .entry { grid-column: 1 / -1; }
+    .entry .icon { width: auto; height: auto; background: none; font-size: 26px; }
+    .entry::after { content: "›"; color: var(--soft); font-size: 26px; line-height: 1; }
+    #pay { width: min(360px, calc(100% - 32px)); padding: 22px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+    #pay::backdrop { background: rgba(0, 0, 0, .6); }
+    #pay h2 { margin: 0 0 10px; font-size: 20px; }
+    #payText { white-space: pre-line; color: var(--soft); }
+    #pay div { display: flex; gap: 10px; margin-top: 16px; }
+    #pay button { margin: 0; border-radius: 14px; }
+    @media (max-width: 480px) { .item .cart span { display: none; } }
+    /* 宽屏：两列商品 */
+    @media (min-width: 900px) {
+      .in-shop main { max-width: 960px; }
+      .goods { grid-template-columns: 1fr 1fr; }
+    }
     pre {
       margin: 0; padding: 10px; border-radius: 10px; background: var(--bg1); color: var(--soft);
       font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; word-break: break-all;
@@ -114,10 +152,17 @@
       <button id="gear" title="测试面板" aria-label="测试面板">⚙</button>
     </header>
 
+    <!-- 商城页的顶栏，和 App 一样；其他页面用上面的 header -->
+    <div id="shopTop">
+      <button id="shopBack" aria-label="返回首页">‹</button>
+      <b>商城</b>
+      <div class="logo">LUCKY <span class="gold">7</span></div>
+    </div>
+
     <div class="bar">
       <div id="coinsBox">🪙 <span id="coins"></span></div>
       <div id="gemsBox">💎 <span id="gems"></span></div>
-      <div id="spinsBox">🎰 <span id="spins"></span></div>
+      <div id="spinsBox">🎟️ <span id="spins"></span></div>
       <div id="vipBox">👑 <span id="vip"></span></div>
     </div>
 
@@ -184,6 +229,16 @@
     </div>
   </main>
   <div id="toast" role="status" hidden></div>
+
+  <!-- 确认支付：演示用，不会真的扣钱 -->
+  <dialog id="pay" aria-labelledby="payTitle">
+    <h2 id="payTitle">确认支付（演示）</h2>
+    <div id="payText"></div>
+    <div>
+      <button id="payNo" class="ghost">取消</button>
+      <button id="payYes"></button>
+    </div>
+  </dialog>
 
   <!-- 1. 引入 Web SDK（sw 文件不用引入，SDK 会自动注册） -->
   <script src="./webSdk.produce.min.3.4.0.js"></script>
@@ -384,11 +439,64 @@
       return b;
     }
 
+    // ---------- 商城：商品和 App 一样（lib/pages/shop_page.dart）----------
+    var GOODS = [
+      { icon: "🎟️", name: "免费转数", desc: "🎟️ x10", coins: 2000 },
+      { icon: "💎", name: "一小袋钻石", desc: "💎 x60", price: 6, give: function () { game.gems += 60; flash("gemsBox"); } },
+      { icon: "🎁", name: "新手礼包", desc: "💎 x300 + 🎟️ x30", price: 30, give: function () { game.gems += 300; game.spins += 30; flash("gemsBox"); flash("spinsBox"); } },
+      { icon: "🎄", name: "圣诞通行证", desc: "圣诞徽章 + 每日 💎 x100", price: 68, give: function () { game.gems += 100; flash("gemsBox"); } },
+      { icon: "👑", name: "VIP 月卡", desc: "专属皇冠 + 每日 🎟️ x5", price: 30, give: function () { game.vip = true; game.spins += 5; flash("spinsBox"); } }
+    ];
+
+    function addToCart(p) {
+      var ok = track("add_to_cart", { product_name: p.name }); // 旅程：从这里开始
+      toast("🛒 " + p.name + " 已加入购物车" + (ok ? "" : "（MA 未连接，看日志）"), "game");
+    }
+
+    function buySpins(p) {
+      if (game.coins < p.coins) return toast("金币不足", "game");
+      game.coins -= p.coins;
+      game.spins += 10;
+      render();
+      flash("coinsBox");
+      flash("spinsBox");
+      toast("购买成功，免费转数 +10", "game");
+    }
+
+    function confirmPay(p) {
+      $("payText").textContent = p.icon + " " + p.name + "\n" + p.desc + "\n应付 ¥" + p.price + ".00";
+      $("payYes").textContent = "支付 ¥" + p.price + ".00";
+      $("payYes").onclick = function () { $("pay").close(); paid(p); };
+      $("pay").showModal();
+    }
+    $("payNo").onclick = function () { $("pay").close(); };
+
+    function paid(p) {
+      var d = new Date();
+      function two(n) { return String(n).padStart(2, "0"); }
+      var day = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+      var o = {
+        id: "ORD" + day.replace(/-/g, "") + String(game.orders.length + 1).padStart(3, "0"),
+        time: day + " " + two(d.getHours()) + ":" + two(d.getMinutes()),
+        item: p.name, desc: p.desc, price: p.price
+      };
+      game.orders.unshift(o);
+      p.give();
+      render();
+      log("演示支付成功：" + o.id);
+      track("purchase", { product_name: p.name }); // 旅程：已购买，不再提醒
+      toast("✅ 支付成功（演示），订单号 " + o.id, "game");
+    }
+
+    // 以前的订单没有存商品，都是一小袋钻石
+    function orderItem(o) { return o.item ? o.item + "（" + o.desc + "）" : "一小袋钻石（💎 x60）"; }
+    function orderPrice(o) { return "¥" + (o.price || 6) + ".00"; }
+
     // 每个页面返回 [标题, 元素...]
     var PAGES = {
       gift: function () {
         return ["🎁 回归礼包", poster("comeback7"), el("p", "好久不见！7 天没登录的玩家专属："),
-          el("p", "🪙 2,000 金币 + 🎰 10 次免费转"),
+          el("p", "🪙 2,000 金币 + 🎟️ 10 次免费转"),
           claimButton("gift", "领取回归礼包", function () {
             game.coins += 2000; game.spins += 10; flash("coinsBox"); flash("spinsBox");
           }, "🎉 欢迎回来！金币 +2,000，免费转 +10")];
@@ -422,35 +530,38 @@
         return ["🎁 圣诞宝箱", tip, boxes];
       },
       shop: function () {
-        var buy = el("button", "💎 一小袋钻石 x60 · ¥6.00");
-        buy.onclick = function () {
-          var d = new Date();
-          function two(n) { return String(n).padStart(2, "0"); }
-          var day = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
-          var o = {
-            id: "ORD" + day.replace(/-/g, "") + String(game.orders.length + 1).padStart(3, "0"),
-            time: day + " " + two(d.getHours()) + ":" + two(d.getMinutes())
-          };
-          game.orders.unshift(o);
-          game.gems += 60;
-          render();
-          flash("gemsBox");
-          log("演示支付成功：" + o.id);
-          track("purchase", { product_name: "一小袋钻石 x60" }); // 旅程：已购买，不再提醒
-          toast("✅ 支付成功（演示），订单号 " + o.id, "game");
-        };
-        var cart = el("button", "🛒 加入购物车");
-        cart.onclick = function () {
-          var ok = track("add_to_cart", { product_name: "一小袋钻石 x60" }); // 旅程：从这里开始
-          toast(ok ? "🛒 已加入购物车" : "🛒 已加入购物车（MA 未连接，看日志）", "game");
-        };
-        return ["🛍️ 商城", el("p", "演示商城：不会真的扣钱"), el("p", "💎 一小袋钻石 x60"), cart, buy];
+        var box = el("div", "", "goods");
+        var orders = el("button", "", "item entry");
+        orders.append(el("span", "📦", "icon"), el("span", "我的订单", "info"));
+        orders.onclick = function () { go("orders"); };
+        box.append(orders);
+        GOODS.forEach(function (p) {
+          var card = el("div", "", "item");
+          var info = el("div", p.name, "info");
+          info.append(el("small", p.desc));
+          card.append(el("div", p.icon, "icon"), info);
+          // 用金币换的商品不走购物车和订单，也不上报 MA（和 App 一样）
+          if (p.price) {
+            var cart = el("button", "🛒", "cart");
+            cart.append(el("span", " 加入购物车"));
+            cart.title = "加入购物车";
+            cart.setAttribute("aria-label", p.name + " 加入购物车");
+            cart.onclick = function () { addToCart(p); };
+            card.append(cart);
+          }
+          var buy = el("button", p.price ? "¥" + p.price : "🪙 " + p.coins);
+          buy.setAttribute("aria-label", "购买 " + p.name + " " + buy.textContent);
+          buy.onclick = function () { p.price ? confirmPay(p) : buySpins(p); };
+          card.append(buy);
+          box.append(card);
+        });
+        return ["商城", box];
       },
       orders: function () {
         var out = ["📦 我的订单"];
         if (!game.orders.length) out.push(el("p", "还没有订单"));
         game.orders.forEach(function (o) {
-          var b = el("button", o.id + " · ¥6.00", "ghost");
+          var b = el("button", (o.item || "一小袋钻石") + " · " + orderPrice(o) + " · " + o.time, "ghost");
           b.onclick = function () { go("order", o.id); };
           out.push(b);
         });
@@ -459,8 +570,8 @@
       order: function (id) {
         var o = game.orders.filter(function (x) { return x.id === id; })[0];
         if (!o) return ["📦 订单详情", row("订单号", id || "无"), el("p", "这台设备上没有这笔订单")];
-        return ["📦 订单详情", row("状态", "✅ 已到账"), row("订单号", o.id), row("商品", "一小袋钻石 x60"),
-          row("金额", "¥6.00"), row("时间", o.time)];
+        return ["📦 订单详情", row("状态", "✅ 已到账"), row("订单号", o.id), row("商品", orderItem(o)),
+          row("金额", orderPrice(o)), row("时间", o.time)];
       }
     };
 
@@ -470,6 +581,7 @@
       var known = has(PAGES, name);
       $("page").hidden = !known;
       $("home").hidden = known;
+      document.body.classList.toggle("in-shop", known && name === "shop");
       if (!known) return;
       var parts = PAGES[name]((q.get("id") || "").slice(0, 60));
       $("pageTitle").textContent = parts[0];
@@ -485,7 +597,7 @@
       openPage(location.href);
     }
     addEventListener("popstate", function () { openPage(location.href); });
-    $("pageBack").onclick = function () { go(""); };
+    $("pageBack").onclick = $("shopBack").onclick = function () { go(""); };
     document.querySelectorAll("[data-go]").forEach(function (b) {
       b.onclick = function () { go(b.getAttribute("data-go")); };
     });
