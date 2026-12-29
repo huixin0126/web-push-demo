@@ -345,10 +345,30 @@
     }
 
     // ---------- 游戏数据（只是演示，保存在浏览器里）----------
-    var game = { coins: 12800, spins: 10, gems: 30, jackpot: 1250000, vip: false, event: "", orders: [], cart: [], claimed: {} };
+    // 起始余额要和 App 一样（lib/game/game_state.dart）：云端只存“比起始多了 / 少了多少”
+    var BASE = { coins: 12800, gems: 36, spins: 5 };
+    var game = { coins: BASE.coins, spins: BASE.spins, gems: BASE.gems, jackpot: 1250000, vip: false, event: "", orders: [], cart: [], claimed: {} };
     try { Object.assign(game, JSON.parse(localStorage.getItem("lucky7") || "{}")); } catch (e) {}
 
+    // 把余额的变化发到云端。synced = 已经和云端一致的余额
+    var synced = {};
+    function markSynced() { ["coins", "gems", "spins", "vip"].forEach(function (k) { synced[k] = game[k]; }); }
+    markSynced();
+    function saveBalance() {
+      var delta = {}, vip = game.vip;
+      Object.keys(BASE).forEach(function (k) { if (game[k] !== synced[k]) delta[k] = game[k] - synced[k]; });
+      var vipChanged = vip !== synced.vip;
+      if (!Object.keys(delta).length && !vipChanged) return;
+      markSynced();
+      saveCloud(function (f) {
+        var data = vipChanged ? { vip: vip } : {};
+        Object.keys(delta).forEach(function (k) { (data.balance = data.balance || {})[k] = f.increment(delta[k]); });
+        return data;
+      });
+    }
+
     function render() {
+      saveBalance();
       $("coins").textContent = game.coins.toLocaleString();
       $("gems").textContent = game.gems.toLocaleString();
       $("spins").textContent = game.spins.toLocaleString();
@@ -359,14 +379,14 @@
       try { localStorage.setItem("lucky7", JSON.stringify(game)); } catch (e) {}
     }
 
-    // ---------- 云端同步：购物车和订单存在 Firestore，和 Lucky 7 App 共用 users/{User ID} 这一份 ----------
-    // 这段配置是公开的，不是密码；谁能读写由 Firestore 的规则决定。金币、钻石等余额不同步
+    // ---------- 云端同步：购物车、订单和余额存在 Firestore，和 Lucky 7 App 共用 users/{User ID} 这一份 ----------
+    // 这段配置是公开的，不是密码；谁能读写由 Firestore 的规则决定。奖池、领取记录不同步
     var FIREBASE = {
       apiKey: "AIzaSyAewFFbtnlIclT9XQSunggf0ohvVtX1X3Q",
       projectId: "lucky7-demo",
       appId: "1:46261065319:web:582c0e1621753065a026c2"
     };
-    var cloudSave = null, cloudQueue = [];
+    var cloudSave = null, cloudClear = null, cloudQueue = [];
     // make(f) 返回要合并进去的字段。还没连上时先排队
     function saveCloud(make) { cloudSave ? cloudSave(make) : cloudQueue.push(make); }
 
@@ -378,6 +398,7 @@
         cloudSave = function (make) {
           f.setDoc(ref, make(f), { merge: true }).catch(function (e) { log("云端保存失败：" + e.code); });
         };
+        cloudClear = function () { return f.deleteDoc(ref); };
         cloudQueue.splice(0).forEach(cloudSave);
         f.onSnapshot(ref, function (snap) {
           if (!snap.metadata.fromCache) showCloud(snap.data() || {}); // 没连上服务器时，先用本机的数据
@@ -391,6 +412,10 @@
       orders.sort(function (a, b) { return a.createdAt + a.id < b.createdAt + b.id ? 1 : -1; });
       var cart = data.cart || [];
       var cartChanged = JSON.stringify(cart) !== JSON.stringify(game.cart);
+      Object.keys(BASE).forEach(function (k) { game[k] = Math.max(0, BASE[k] + ((data.balance || {})[k] || 0)); });
+      game.vip = data.vip === true;
+      markSynced();
+      render();
       if (!cartChanged && JSON.stringify(orders) === JSON.stringify(game.orders)) return;
       game.cart = cart;
       game.orders = orders;
@@ -738,8 +763,12 @@
     try { showDev(localStorage.getItem("lucky7_dev") === "1"); } catch (e) {}
     $("gear").onclick = function () { showDev($("dev").hidden); };
     $("reset").onclick = function () {
-      try { localStorage.removeItem("lucky7"); } catch (e) {}
-      location.href = location.pathname;
+      // 云端也清空，App 会一起回到起始状态
+      var cleared = cloudClear ? cloudClear().catch(function (e) { log("云端没有清空：" + e.code); }) : Promise.resolve();
+      cleared.then(function () {
+        try { localStorage.removeItem("lucky7"); } catch (e) {}
+        location.href = location.pathname;
+      });
     };
 
     // 页面已经开着时，默认的点击策略（Focus）只会切回这个页面，不会打开通知里的新网址。
