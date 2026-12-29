@@ -117,7 +117,13 @@
     .item .info { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; line-height: 1.35; }
     .item .info small { display: block; margin-top: 2px; color: var(--soft); font-size: 12px; font-weight: 400; }
     .item button { flex: none; width: auto; margin: 0; padding: 11px 18px; border-radius: 14px; font-weight: 900; background: #FFD23F; box-shadow: 0 2px 4px rgba(255, 210, 63, .35); }
-    .item .cart { padding: 11px 12px; background: var(--panel2); color: var(--ink); box-shadow: none; }
+    .item .del { padding: 11px 14px; background: var(--panel2); color: var(--ink); box-shadow: none; }
+    .item .price { display: block; margin-top: 2px; color: var(--gold); font-size: 14px; font-weight: 800; }
+    .entry .count { flex: none; color: var(--gold); font-weight: 800; }
+    .total { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0; font-size: 16px; font-weight: 800; }
+    .total b { color: var(--gold); font-size: 24px; }
+    .goods > .wide { grid-column: 1 / -1; margin: 0; border-radius: 14px; padding: 13px; }
+    .empty { grid-column: 1 / -1; margin: 0; padding: 36px 0; text-align: center; color: var(--soft); }
     .item + .item { margin: 0; }
     .entry { grid-column: 1 / -1; }
     .entry .icon { width: auto; height: auto; background: none; font-size: 26px; }
@@ -128,7 +134,6 @@
     #payText { white-space: pre-line; color: var(--soft); }
     #pay div { display: flex; gap: 10px; margin-top: 16px; }
     #pay button { margin: 0; border-radius: 14px; }
-    @media (max-width: 480px) { .item .cart span { display: none; } }
     /* 宽屏：两列商品 */
     @media (min-width: 900px) {
       .in-shop main { max-width: 960px; }
@@ -152,10 +157,10 @@
       <button id="gear" title="测试面板" aria-label="测试面板">⚙</button>
     </header>
 
-    <!-- 商城页的顶栏，和 App 一样；其他页面用上面的 header -->
+    <!-- 商城、购物车页的顶栏，和 App 一样；其他页面用上面的 header -->
     <div id="shopTop">
-      <button id="shopBack" aria-label="返回首页">‹</button>
-      <b>商城</b>
+      <button id="shopBack" aria-label="返回">‹</button>
+      <b id="shopTitle">商城</b>
       <div class="logo">LUCKY <span class="gold">7</span></div>
     </div>
 
@@ -340,7 +345,7 @@
     }
 
     // ---------- 游戏数据（只是演示，保存在浏览器里）----------
-    var game = { coins: 12800, spins: 10, gems: 30, jackpot: 1250000, vip: false, event: "", orders: [], claimed: {} };
+    var game = { coins: 12800, spins: 10, gems: 30, jackpot: 1250000, vip: false, event: "", orders: [], cart: [], claimed: {} };
     try { Object.assign(game, JSON.parse(localStorage.getItem("lucky7") || "{}")); } catch (e) {}
 
     function render() {
@@ -442,14 +447,29 @@
     // ---------- 商城：商品和 App 一样（lib/pages/shop_page.dart）----------
     var GOODS = [
       { icon: "🎟️", name: "免费转数", desc: "🎟️ x10", coins: 2000 },
-      { icon: "💎", name: "一小袋钻石", desc: "💎 x60", price: 6, give: function () { game.gems += 60; flash("gemsBox"); } },
-      { icon: "🎁", name: "新手礼包", desc: "💎 x300 + 🎟️ x30", price: 30, give: function () { game.gems += 300; game.spins += 30; flash("gemsBox"); flash("spinsBox"); } },
-      { icon: "🎄", name: "圣诞通行证", desc: "圣诞徽章 + 每日 💎 x100", price: 68, give: function () { game.gems += 100; flash("gemsBox"); } },
-      { icon: "👑", name: "VIP 月卡", desc: "专属皇冠 + 每日 🎟️ x5", price: 30, give: function () { game.vip = true; game.spins += 5; flash("spinsBox"); } }
+      { id: "gems60", icon: "💎", name: "一小袋钻石", desc: "💎 x60", price: 6, give: function () { game.gems += 60; flash("gemsBox"); } },
+      { id: "starter", icon: "🎁", name: "新手礼包", desc: "💎 x300 + 🎟️ x30", price: 30, give: function () { game.gems += 300; game.spins += 30; flash("gemsBox"); flash("spinsBox"); } },
+      { id: "season", icon: "🎄", name: "圣诞通行证", desc: "圣诞徽章 + 每日 💎 x100", price: 68, give: function () { game.gems += 100; flash("gemsBox"); } },
+      { id: "vip", icon: "👑", name: "VIP 月卡", desc: "专属皇冠 + 每日 🎟️ x5", price: 30, give: function () { game.vip = true; game.spins += 5; flash("spinsBox"); } }
     ];
 
+    // ---------- 购物车：保存商品编号，每种商品一件 ----------
+    function goodsById(id) { return GOODS.filter(function (p) { return p.id && p.id === id; })[0]; }
+    function cartItems() { return game.cart.map(goodsById).filter(Boolean); }
+    function sum(items) { return items.reduce(function (n, p) { return n + p.price; }, 0); }
+    function join(items, key) { return items.map(function (p) { return p[key]; }).join(" + "); }
+
+    // 放进购物车。点通知 / 邮件打开时也用这个，但不上报 MA，不然会重新开始提醒
+    function putInCart(p) {
+      if (game.cart.indexOf(p.id) < 0) game.cart.push(p.id);
+      render();
+    }
+
     function addToCart(p) {
-      var ok = track("add_to_cart", { product_name: p.name }); // 旅程：从这里开始
+      putInCart(p);
+      // 旅程：从这里开始。通知和邮件的内容、链接都用这几个字段
+      var ok = track("add_to_cart", { product_id: p.id, product_name: p.name, product_variant: p.desc + " · ¥" + p.price });
+      openPage(location.href);
       toast("🛒 " + p.name + " 已加入购物车" + (ok ? "" : "（MA 未连接，看日志）"), "game");
     }
 
@@ -463,34 +483,48 @@
       toast("购买成功，免费转数 +10", "game");
     }
 
-    function confirmPay(p) {
-      $("payText").textContent = p.icon + " " + p.name + "\n" + p.desc + "\n应付 ¥" + p.price + ".00";
-      $("payYes").textContent = "支付 ¥" + p.price + ".00";
-      $("payYes").onclick = function () { $("pay").close(); paid(p); };
+    // 只有购物车里能付款
+    function confirmPay(items) {
+      var price = "¥" + sum(items) + ".00";
+      $("payText").textContent = items.map(function (p) { return p.icon + " " + p.name + "  ¥" + p.price; }).join("\n") + "\n应付 " + price;
+      $("payYes").textContent = "支付 " + price;
+      $("payYes").onclick = function () { $("pay").close(); paid(items); };
       $("pay").showModal();
     }
     $("payNo").onclick = function () { $("pay").close(); };
 
-    function paid(p) {
+    function paid(items) {
       var d = new Date();
       function two(n) { return String(n).padStart(2, "0"); }
       var day = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
       var o = {
         id: "ORD" + day.replace(/-/g, "") + String(game.orders.length + 1).padStart(3, "0"),
         time: day + " " + two(d.getHours()) + ":" + two(d.getMinutes()),
-        item: p.name, desc: p.desc, price: p.price
+        item: join(items, "name"), desc: join(items, "desc"), price: sum(items)
       };
       game.orders.unshift(o);
-      p.give();
+      items.forEach(function (p) { p.give(); });
+      game.cart = [];
       render();
       log("演示支付成功：" + o.id);
-      track("purchase", { product_name: p.name }); // 旅程：已购买，不再提醒
+      track("purchase", { product_id: items.map(function (p) { return p.id; }).join(","), product_name: join(items, "name") }); // 旅程：已购买，不再提醒
+      go("orders");
       toast("✅ 支付成功（演示），订单号 " + o.id, "game");
     }
 
     // 以前的订单没有存商品，都是一小袋钻石
     function orderItem(o) { return o.item ? o.item + "（" + o.desc + "）" : "一小袋钻石（💎 x60）"; }
     function orderPrice(o) { return "¥" + (o.price || 6) + ".00"; }
+
+    // 商品卡片（商城和购物车共用），按钮由页面自己加
+    function goodsCard(p) {
+      var card = el("div", "", "item");
+      var info = el("div", p.name, "info");
+      info.append(el("small", p.desc));
+      if (p.price) info.append(el("span", "¥" + p.price, "price"));
+      card.append(el("div", p.icon, "icon"), info);
+      return card;
+    }
 
     // 每个页面返回 [标题, 元素...]
     var PAGES = {
@@ -531,31 +565,54 @@
       },
       shop: function () {
         var box = el("div", "", "goods");
-        var orders = el("button", "", "item entry");
-        orders.append(el("span", "📦", "icon"), el("span", "我的订单", "info"));
-        orders.onclick = function () { go("orders"); };
-        box.append(orders);
+        function entry(icon, name, count, page) {
+          var b = el("button", "", "item entry");
+          b.append(el("span", icon, "icon"), el("span", name, "info"));
+          if (count) b.append(el("span", count, "count"));
+          b.onclick = function () { go(page); };
+          box.append(b);
+        }
+        var n = cartItems().length;
+        entry("🛒", "购物车", n ? n + " 件待付款" : "", "cart");
+        entry("📦", "我的订单", "", "orders");
         GOODS.forEach(function (p) {
-          var card = el("div", "", "item");
-          var info = el("div", p.name, "info");
-          info.append(el("small", p.desc));
-          card.append(el("div", p.icon, "icon"), info);
+          var card = goodsCard(p);
           // 用金币换的商品不走购物车和订单，也不上报 MA（和 App 一样）
-          if (p.price) {
-            var cart = el("button", "🛒", "cart");
-            cart.append(el("span", " 加入购物车"));
-            cart.title = "加入购物车";
-            cart.setAttribute("aria-label", p.name + " 加入购物车");
-            cart.onclick = function () { addToCart(p); };
-            card.append(cart);
-          }
-          var buy = el("button", p.price ? "¥" + p.price : "🪙 " + p.coins);
-          buy.setAttribute("aria-label", "购买 " + p.name + " " + buy.textContent);
-          buy.onclick = function () { p.price ? confirmPay(p) : buySpins(p); };
-          card.append(buy);
+          var b = el("button", p.price ? "加入购物车" : "🪙 " + p.coins);
+          b.setAttribute("aria-label", p.name + " " + b.textContent);
+          b.onclick = function () { p.price ? addToCart(p) : buySpins(p); };
+          card.append(b);
           box.append(card);
         });
         return ["商城", box];
+      },
+      cart: function () {
+        var box = el("div", "", "goods"), items = cartItems();
+        items.forEach(function (p) {
+          var card = goodsCard(p);
+          var del = el("button", "删除", "del");
+          del.setAttribute("aria-label", "从购物车删除 " + p.name);
+          del.onclick = function () {
+            game.cart = game.cart.filter(function (id) { return id !== p.id; });
+            render();
+            openPage(location.href);
+          };
+          card.append(del);
+          box.append(card);
+        });
+        var b;
+        if (items.length) {
+          var total = el("div", "合计", "total");
+          total.append(el("b", "¥" + sum(items) + ".00"));
+          b = el("button", "去支付 ¥" + sum(items) + ".00", "wide");
+          b.onclick = function () { confirmPay(items); };
+          box.append(total, b);
+        } else {
+          b = el("button", "去商城看看", "wide");
+          b.onclick = function () { go("shop"); };
+          box.append(el("p", "购物车是空的", "empty"), b);
+        }
+        return ["购物车", box];
       },
       orders: function () {
         var out = ["📦 我的订单"];
@@ -575,20 +632,26 @@
       }
     };
 
+    var shown = "";
     function openPage(url, from) {
       var q = new URL(url, location.href).searchParams;
       var name = q.get("page") || "";
       var known = has(PAGES, name);
       $("page").hidden = !known;
       $("home").hidden = known;
-      document.body.classList.toggle("in-shop", known && name === "shop");
+      document.body.classList.toggle("in-shop", name === "shop" || name === "cart");
       if (!known) return;
+      // 通知 / 邮件的链接带商品编号：?page=cart&add=gems60。放进购物车后从网址去掉，刷新不会再加一次
+      var add = name === "cart" && goodsById(q.get("add"));
+      if (add) putInCart(add);
+      if (q.has("add")) history.replaceState(null, "", location.pathname + "?page=" + name);
       var parts = PAGES[name]((q.get("id") || "").slice(0, 60));
-      $("pageTitle").textContent = parts[0];
+      $("pageTitle").textContent = $("shopTitle").textContent = parts[0];
       $("pageBody").textContent = "";
       parts.slice(1).forEach(function (e) { $("pageBody").append(e); });
       if (from) log("打开页面：" + name + "（" + from + "）");
-      scrollTo(0, 0);
+      if (url !== shown) scrollTo(0, 0); // 同一页刷新内容时不跳回顶部
+      shown = url;
     }
 
     // 在页面里切换，不重新加载
@@ -597,7 +660,8 @@
       openPage(location.href);
     }
     addEventListener("popstate", function () { openPage(location.href); });
-    $("pageBack").onclick = $("shopBack").onclick = function () { go(""); };
+    $("pageBack").onclick = function () { go(""); };
+    $("shopBack").onclick = function () { go(/[?&]page=cart/.test(location.search) ? "shop" : ""); };
     document.querySelectorAll("[data-go]").forEach(function (b) {
       b.onclick = function () { go(b.getAttribute("data-go")); };
     });
